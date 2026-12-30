@@ -231,6 +231,14 @@ function renderHist(){
 /* ---------- Bluetooth ---------- */
 const T = {dev:null, st:$("stT"), btn:$("btnT")}, H = {dev:null, st:$("stH"), btn:$("btnH")};
 const info = [], samples = [];
+const U = n => "0000" + n.toString(16).padStart(4, "0") + "-0000-1000-8000-00805f9b34fb";
+function errText(e){
+  if (e === undefined || e === null) return "keine Angabe vom Browser";
+  if (typeof e !== "object") return String(e);
+  const t = [e.name, e.message].filter(Boolean).join(": ");
+  if (t) return t;
+  try { const j = JSON.stringify(e); return j && j !== "{}" ? j : String(e); } catch { return String(e); }
+}
 const hex = v => Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), b => b.toString(16).padStart(2,"0")).join(" ");
 let logAt = 0;
 function log(tag, v, d){
@@ -239,7 +247,7 @@ function log(tag, v, d){
   if (Date.now() - logAt > 900) { logAt = Date.now(); $("log").textContent = info.concat(samples.slice(-12)).join("\n"); }
 }
 async function listen(svc, uuid, cb){
-  const c = await svc.getCharacteristic(uuid);
+  const c = await svc.getCharacteristic(U(uuid));
   c.addEventListener("characteristicvaluechanged", e => cb(e.target.value));
   await c.startNotifications();
 }
@@ -248,14 +256,14 @@ async function setupT(server){
   for (const [name, id, run] of [
     ["FTMS", 0x1826, svc => listen(svc, 0x2ACD, v => { const d = parseTreadmill(v); log("2ACD", v, d); onTreadmill(d); })],
     ["RSC", 0x1814, svc => listen(svc, 0x2A53, v => { const d = parseRsc(v); log("2A53", v, d); onRsc(d); })]]) {
-    try { await run(await server.getPrimaryService(id)); ok = true; if (id === 0x1826) live.ftms = true; info.push(name + ": ja"); }
+    try { await run(await server.getPrimaryService(U(id))); ok = true; if (id === 0x1826) live.ftms = true; info.push(name + ": ja"); }
     catch (e) { info.push(name + ": nein (" + e.name + ")"); }
   }
   $("log").textContent = info.join("\n");
   if (!ok) throw new Error("Dieses Gerät sendet keine Standard-Laufbanddaten. Kopiere mir bitte die Diagnose.");
 }
 async function setupH(server){
-  await listen(await server.getPrimaryService(0x180D), 0x2A37, v => { const b = parseHr(v); live.hr = b || null; live.hrAt = Date.now(); });
+  await listen(await server.getPrimaryService(U(0x180D)), 0x2A37, v => { const b = parseHr(v); live.hr = b || null; live.hrAt = Date.now(); });
 }
 function mark(x, on, text){ x.btn.classList.toggle("on", on); x.st.textContent = text; }
 async function open(x, setup){
@@ -266,14 +274,24 @@ async function open(x, setup){
 async function pick(x, setup, options){
   say("");
   if (!navigator.bluetooth) { say("Dieser Browser kann kein Bluetooth. Nimm am PC Chrome oder Edge, auf dem iPhone die App Bluefy."); return; }
-  let dev; try { dev = await navigator.bluetooth.requestDevice(options); }
-  catch (e) { if (e.name !== "NotFoundError") say("Bluetooth-Fehler: " + e.message); return; }
+  const all = x.all, opt = all ? {acceptAllDevices:true, optionalServices:options.optionalServices} : options;
+  let dev; try { dev = await navigator.bluetooth.requestDevice(opt); if (!dev) throw "kein Gerät erhalten"; }
+  catch (e) {
+    const t = errText(e); x.all = !all;
+    info.push("Auswahl " + (all ? "(alle Geräte)" : "(gefiltert)") + ": " + t); $("log").textContent = info.join("\n");
+    let on = null; try { on = await navigator.bluetooth.getAvailability(); } catch {}
+    info.push("Bluetooth verfügbar: " + on); $("log").textContent = info.join("\n");
+    if (on === false) say("Bluetooth ist aus oder für diesen Browser nicht erlaubt. Prüf es in den iPhone-Einstellungen beim Browser unter „Bluetooth“.");
+    else if (all) say("Auswahl nicht geklappt (" + t + "). Bitte kopiere die Diagnose und schick sie mir.");
+    else say("Kein Gerät ausgewählt (" + t + "). Tippe noch einmal, dann werden alle Geräte in der Nähe angezeigt.");
+    return;
+  }
   if (x.dev && x.dev !== dev) { const old = x.dev; x.dev = null; try { old.gatt.disconnect(); } catch {} }
   const known = x.dev === dev; x.dev = dev;
   if (x === T) { info.length = 0; info.push("Gerät: " + dev.name); if (!known) last.dist = last.kcal = last.extra = null; }
   if (!known) dev.addEventListener("gattserverdisconnected", () => retry(x, setup, dev));
   try { await open(x, setup); }
-  catch (e) { x.dev = null; mark(x, false, "Verbinden"); say(e.message); try { dev.gatt.disconnect(); } catch {} }
+  catch (e) { x.dev = null; mark(x, false, "Verbinden"); info.push("Verbindung: " + errText(e)); $("log").textContent = info.join("\n"); say(errText(e)); try { dev.gatt.disconnect(); } catch {} }
 }
 async function retry(x, setup, dev){
   if (x.dev !== dev || x.busy) return; x.busy = true;
@@ -284,8 +302,8 @@ async function retry(x, setup, dev){
   }
   x.busy = false; if (x.dev === dev) mark(x, false, "Getrennt. Neu verbinden");
 }
-$("btnT").onclick = () => pick(T, setupT, {filters:[{services:[0x1826]},{services:[0x1814]},{namePrefix:"Mobvoi"}], optionalServices:[0x1826,0x1814]});
-$("btnH").onclick = () => pick(H, setupH, {filters:[{services:[0x180D]},{namePrefix:"SIGMA"},{namePrefix:"Sigma"}], optionalServices:[0x180D]});
+$("btnT").onclick = () => pick(T, setupT, {filters:[{services:[U(0x1826)]},{services:[U(0x1814)]},{namePrefix:"Mobvoi"}], optionalServices:[U(0x1826),U(0x1814)]});
+$("btnH").onclick = () => pick(H, setupH, {filters:[{services:[U(0x180D)]},{namePrefix:"SIGMA"},{namePrefix:"Sigma"}], optionalServices:[U(0x180D)]});
 $("btnCopy").onclick = async () => {
   const t = info.concat(samples).join("\n") || "Noch keine Daten.";
   try { await navigator.clipboard.writeText(t); $("btnCopy").textContent = "Kopiert"; }
