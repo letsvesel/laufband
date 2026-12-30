@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12201c">
+<title>Laufband</title>
+<style>
+:root{--bg:#12201c;--card:#1b2d27;--line:#2f463e;--text:#eef4ef;--mute:#a3b8ae;--go:#c8f169;--heart:#ff8b7b}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:560px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+button,input,summary{font:inherit}
+button{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:8px 16px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--go);border-color:var(--go);color:#17230a;font-weight:650}
+:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+.devices,.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dev{text-align:left;line-height:1.25}
+.dev small{display:block;color:var(--mute);overflow-wrap:anywhere}
+.dev.on{border-color:var(--go)}.dev.on small{color:var(--go)}
+.hero{padding:30px 0 22px}
+.hero b{display:block;font-size:clamp(72px,24vw,124px);line-height:.95;font-weight:700;letter-spacing:-.045em}
+.hero span,.m span,.note{color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);margin-bottom:20px}
+.m{padding:14px 8px 14px 0;border-bottom:1px solid var(--line)}
+.m b{display:block;font-size:26px;line-height:1.15;font-weight:600}
+.m span{font-size:14px}
+#hr{color:var(--heart)}
+.note{font-size:14px;margin:10px 0}
+#msg{background:#3b2a20;border-radius:12px;padding:12px 14px;margin:0 0 14px}
+details{border-top:1px solid var(--line);margin-top:20px}
+details+details{margin-top:0}
+summary{padding:14px 0;cursor:pointer;font-weight:600}
+details>div{padding-bottom:16px}
+label{display:block;margin-bottom:12px}
+input[type=number]{display:block;width:130px;min-height:44px;margin-top:4px;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+input[type=checkbox]{width:20px;height:20px;vertical-align:-4px;accent-color:var(--go)}
+pre{background:#0c1613;border-radius:10px;padding:12px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto}
+.sess{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.sess small{display:block;color:var(--mute)}
+ol{padding-left:22px}li{margin-bottom:8px}
+</style>
+</head>
+<body>
+<main>
+<p id="msg" role="status" hidden></p>
+<div class="devices">
+  <button class="dev" id="btnT">Laufband<small id="stT">Verbinden</small></button>
+  <button class="dev" id="btnH">Brustgurt<small id="stH">Verbinden</small></button>
+</div>
+<section class="hero"><b id="steps">0</b><span id="stepsLbl">Schritte</span></section>
+<section class="grid">
+  <div class="m"><b id="speed">0,0</b><span>km/h</span></div>
+  <div class="m"><b id="hr">–</b><span>Puls</span></div>
+  <div class="m"><b id="time">0:00</b><span>Gehzeit</span></div>
+  <div class="m"><b id="dist">0,00</b><span>km</span></div>
+  <div class="m"><b id="hrAvg">–</b><span>Ø Puls</span></div>
+  <div class="m"><b id="kcal">–</b><span>kcal (Band)</span></div>
+</section>
+<div class="actions">
+  <button class="main" id="btnGo">Starten</button>
+  <button id="btnEnd" disabled>Beenden und speichern</button>
+</div>
+<p class="note">Startet von selbst, sobald sich das Band bewegt. Die App liest nur mit und steuert das Laufband nicht.</p>
+
+<details open><summary>Einheiten</summary><div id="hist"></div></details>
+
+<details><summary>Einstellungen</summary><div>
+  <label>Schrittlänge in cm<input type="number" id="len" min="30" max="120" inputmode="numeric"></label>
+  <p class="note">Wird nur gebraucht, wenn das Laufband keine Schritte sendet. Messen: 100 Schritte gehen und die Meter vom Band ablesen. Die Meterzahl ist deine Schrittlänge in cm.</p>
+  <label><input type="checkbox" id="useExtra"> Zusatzwert des Laufbands als Schritte verwenden</label>
+  <p class="note">Nur einschalten, wenn der Zusatzwert unter „Diagnose“ mit den Schritten auf dem Laufband übereinstimmt.</p>
+</div></details>
+
+<details><summary>Apple Health einrichten</summary><div>
+  <ol>
+    <li>In der Kurzbefehle-App einen neuen Kurzbefehl mit dem Namen <b>Laufband Health</b> anlegen.</li>
+    <li>Aktion „Wörterbuch aus Eingabe abrufen“ hinzufügen, als Eingabe die Kurzbefehleingabe.</li>
+    <li>Für <b>schritte</b>, <b>minuten</b>, <b>km</b> und <b>kcal</b> je eine Aktion „Wörterbuchwert abrufen“ hinzufügen.</li>
+    <li>Aktion zum Protokollieren einer Health-Messung hinzufügen: Typ „Schritte“, Wert <b>schritte</b>.</li>
+    <li>Aktion zum Protokollieren eines Trainings hinzufügen: Typ „Gehen“, dazu <b>minuten</b>, <b>km</b> und <b>kcal</b>.</li>
+  </ol>
+  <p class="note">Danach auf dem iPhone bei einer Einheit auf „An Health“ tippen. Jede Einheit nur einmal übergeben, sonst zählt sie doppelt.</p>
+</div></details>
+
+<details><summary>Diagnose</summary><div>
+  <p>Zusatzwert: <b id="extra">keiner</b></p>
+  <pre id="log">Noch keine Daten.</pre>
+  <button id="btnCopy">Diagnose kopieren</button>
+</div></details>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const de = (n, d) => n.toLocaleString("de-DE", {minimumFractionDigits:d, maximumFractionDigits:d});
+const clock = s => { s = Math.floor(s); const h = Math.floor(s/3600), m = Math.floor(s/60)%60, x = String(s%60).padStart(2,"0");
+  return h ? h+":"+String(m).padStart(2,"0")+":"+x : m+":"+x; };
+const store = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
+};
+const say = t => { $("msg").textContent = t || ""; $("msg").hidden = !t; };
+
+/* ---------- Paketformate (Bluetooth-Standard) ---------- */
+function parseTreadmill(v){            // 0x2ACD
+  const f = v.getUint16(0, true), r = {flags:f}; let o = 2;
+  const u8 = () => v.getUint8(o++), u16 = () => (o += 2, v.getUint16(o-2, true));
+  const u24 = () => u16() + u8()*65536;
+  try {
+    if (!(f & 1)) r.speed = u16()/100;
+    if (f & 2) u16();
+    if (f & 4) r.dist = u24();
+    if (f & 8) o += 4;
+    if (f & 16) o += 4;
+    if (f & 32) o += 1;
+    if (f & 64) o += 1;
+    if (f & 128) { const e = u16(); if (e !== 0xFFFF) r.kcal = e; o += 3; }
+    if (f & 256) u8();
+    if (f & 512) u8();
+    if (f & 1024) r.elapsed = u16();
+    if (f & 2048) u16();
+    if (f & 4096) o += 4;
+    const rest = v.byteLength - o;
+    if (rest >= 2) r.extra = rest >= 3 ? u24() : u16();
+  } catch { r.short = true; }
+  return r;
+}
+function parseRsc(v){                  // 0x2A53
+  const f = v.getUint8(0), r = {speed:v.getUint16(1, true)/256*3.6, cadence:v.getUint8(3)};
+  if (f & 2) r.dist = v.getUint32(f & 1 ? 6 : 4, true)/10;
+  return r;
+}
+const parseHr = v => v.getUint8(0) & 1 ? v.getUint16(1, true) : v.getUint8(1);
+
+/* ---------- Zustand ---------- */
+const live = {speed:0, at:0, cadence:null, cadAt:0, hr:null, hrAt:0, extra:null, ftms:false};
+let s = null;
+const newSession = () => ({start:Date.now(), run:true, sec:0, m:0, estSteps:0, cadSteps:0, usedCad:false, extraSteps:0,
+  usedExtra:false, kcal:null, hrSum:0, hrSec:0, hrMax:0});
+const last = {dist:null, kcal:null, extra:null};
+const cfg = store.get("lb.cfg", {len:60, useExtra:false});
+$("len").value = cfg.len; $("useExtra").checked = cfg.useExtra;
+$("len").onchange = () => { const n = +$("len").value; if (n >= 30 && n <= 120) { cfg.len = n; store.set("lb.cfg", cfg); } else $("len").value = cfg.len; };
+$("useExtra").onchange = () => { cfg.useExtra = $("useExtra").checked; store.set("lb.cfg", cfg); };
+
+// Zuwachs eines Zaehlers; ein Ruecksprung heisst: Laufband wurde zurueckgesetzt
+function delta(key, val){
+  const p = last[key]; last[key] = val;
+  if (p === null) return 0;
+  return val >= p ? val - p : val;
+}
+function addDistance(m){ if (s && s.run && m > 0) { s.m += m; s.estSteps += m/(cfg.len/100); } }
+function onMotion(speed){
+  live.speed = speed; live.at = Date.now();
+  if (speed > 0 && !s) { s = newSession(); keepAwake(); }
+}
+function onTreadmill(d){
+  if (d.speed !== undefined) onMotion(d.speed);
+  if (d.dist !== undefined) { live.hasDist = true; addDistance(delta("dist", d.dist)); }
+  if (d.kcal !== undefined) { const k = delta("kcal", d.kcal); if (s && s.run) s.kcal = (s.kcal || 0) + k; }
+  if (d.extra !== undefined) { live.extra = d.extra; const x = delta("extra", d.extra);
+    if (s && s.run) { s.extraSteps += x; s.usedExtra = true; } }
+}
+function onRsc(d){
+  live.cadence = d.cadence; live.cadAt = Date.now();
+  if (!live.ftms) { onMotion(d.speed); if (d.dist !== undefined) { live.hasDist = true; addDistance(delta("dist", d.dist)); } }
+}
+const stepInfo = x => cfg.useExtra && x.usedExtra ? [x.extraSteps, "vom Laufband"]
+  : x.usedCad ? [x.cadSteps, "vom Laufband"] : [x.estSteps, "aus Strecke geschätzt"];
+
+let tick0 = Date.now();
+function tick(){
+  const now = Date.now(), dt = Math.min(5, (now - tick0)/1000); tick0 = now;
+  if (now - live.at > 6000) live.speed = 0;
+  if (now - live.hrAt > 8000) live.hr = null;
+  if (now - live.cadAt > 6000) live.cadence = null;
+  if (s && s.run && (live.speed > 0 || !T.dev)) {
+    s.sec += dt;
+    if (!live.hasDist) addDistance(live.speed/3.6*dt);
+    if (live.cadence) { s.cadSteps += live.cadence*dt/60; s.usedCad = true; }
+    if (live.hr) { s.hrSum += live.hr*dt; s.hrSec += dt; s.hrMax = Math.max(s.hrMax, live.hr); }
+  }
+  render();
+}
+function render(){
+  const x = s || newSession(), [st, src] = stepInfo(x);
+  $("steps").textContent = de(Math.round(st), 0);
+  $("stepsLbl").textContent = s ? "Schritte, " + src : "Schritte";
+  $("speed").textContent = de(live.speed, 1);
+  $("hr").textContent = live.hr || "–";
+  $("time").textContent = clock(x.sec);
+  $("dist").textContent = de(x.m/1000, 2);
+  $("hrAvg").textContent = x.hrSec ? Math.round(x.hrSum/x.hrSec) : "–";
+  $("kcal").textContent = x.kcal === null ? "–" : de(x.kcal, 0);
+  $("extra").textContent = live.extra === null ? "keiner" : de(live.extra, 0);
+  $("btnGo").textContent = !s ? "Starten" : s.run ? "Pause" : "Weiter";
+  $("btnEnd").disabled = !s;
+}
+$("btnGo").onclick = () => { if (!s) { s = newSession(); keepAwake(); } else s.run = !s.run; render(); };
+$("btnEnd").onclick = () => {
+  if (!s) return;
+  const [st, src] = stepInfo(s), e = {start:s.start, ende:Date.now(), schritte:Math.round(st), quelle:src, km:+(s.m/1000).toFixed(2),
+    minuten:Math.max(1, Math.round(s.sec/60)), kcal:s.kcal === null ? 0 : Math.round(s.kcal),
+    puls:s.hrSec ? Math.round(s.hrSum/s.hrSec) : 0, pulsMax:s.hrMax};
+  const h = store.get("lb.hist", []); h.unshift(e);
+  if (!store.set("lb.hist", h)) { say("Der Browser konnte die Einheit nicht speichern. Sie läuft weiter, damit nichts verloren geht."); return; }
+  s = null; live.speed = 0; render(); renderHist();
+};
+function renderHist(){
+  const box = $("hist"), h = store.get("lb.hist", []); box.textContent = "";
+  if (!h.length) { box.innerHTML = '<p class="note">Noch keine Einheit gespeichert.</p>'; return; }
+  for (const e of h.slice(0, 60)) {
+    const row = document.createElement("div"), txt = document.createElement("div"), sm = document.createElement("small"), b = document.createElement("button");
+    row.className = "sess"; txt.textContent = de(e.schritte, 0) + " Schritte";
+    sm.textContent = new Date(e.start).toLocaleString("de-DE", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"})
+      + " · " + e.minuten + " min · " + de(e.km, 2) + " km" + (e.puls ? " · Ø " + e.puls + " bpm" : "");
+    b.textContent = e.health ? "Übergeben" : "An Health"; txt.append(sm); row.append(txt, b); box.append(row);
+    b.onclick = () => {
+      if (!/iPhone|iPad/.test(navigator.userAgent)) { say("Die Übergabe an Apple Health geht nur auf dem iPhone."); return; }
+      if (e.health && !confirm("Diese Einheit wurde schon übergeben. Noch einmal übergeben?")) return;
+      e.health = true; store.set("lb.hist", h); renderHist();
+      const data = {schritte:e.schritte, minuten:e.minuten, km:e.km, kcal:e.kcal, puls:e.puls,
+        start:new Date(e.start).toISOString(), ende:new Date(e.ende).toISOString()};
+      location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent("Laufband Health") + "&input=text&text=" + encodeURIComponent(JSON.stringify(data));
+    };
+  }
+}
+
+/* ---------- Bluetooth ---------- */
+const T = {dev:null, st:$("stT"), btn:$("btnT")}, H = {dev:null, st:$("stH"), btn:$("btnH")};
+const info = [], samples = [];
+const hex = v => Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), b => b.toString(16).padStart(2,"0")).join(" ");
+let logAt = 0;
+function log(tag, v, d){
+  samples.push(new Date().toLocaleTimeString("de-DE") + " " + tag + " " + hex(v) + "  " + JSON.stringify(d));
+  if (samples.length > 40) samples.shift();
+  if (Date.now() - logAt > 900) { logAt = Date.now(); $("log").textContent = info.concat(samples.slice(-12)).join("\n"); }
+}
+async function listen(svc, uuid, cb){
+  const c = await svc.getCharacteristic(uuid);
+  c.addEventListener("characteristicvaluechanged", e => cb(e.target.value));
+  await c.startNotifications();
+}
+async function setupT(server){
+  let ok = false; live.ftms = false;
+  for (const [name, id, run] of [
+    ["FTMS", 0x1826, svc => listen(svc, 0x2ACD, v => { const d = parseTreadmill(v); log("2ACD", v, d); onTreadmill(d); })],
+    ["RSC", 0x1814, svc => listen(svc, 0x2A53, v => { const d = parseRsc(v); log("2A53", v, d); onRsc(d); })]]) {
+    try { await run(await server.getPrimaryService(id)); ok = true; if (id === 0x1826) live.ftms = true; info.push(name + ": ja"); }
+    catch (e) { info.push(name + ": nein (" + e.name + ")"); }
+  }
+  $("log").textContent = info.join("\n");
+  if (!ok) throw new Error("Dieses Gerät sendet keine Standard-Laufbanddaten. Kopiere mir bitte die Diagnose.");
+}
+async function setupH(server){
+  await listen(await server.getPrimaryService(0x180D), 0x2A37, v => { const b = parseHr(v); live.hr = b || null; live.hrAt = Date.now(); });
+}
+function mark(x, on, text){ x.btn.classList.toggle("on", on); x.st.textContent = text; }
+async function open(x, setup){
+  mark(x, false, "Verbinde …");
+  await setup(await x.dev.gatt.connect());
+  mark(x, true, x.dev.name || "Verbunden");
+}
+async function pick(x, setup, options){
+  say("");
+  if (!navigator.bluetooth) { say("Dieser Browser kann kein Bluetooth. Nimm am PC Chrome oder Edge, auf dem iPhone die App Bluefy."); return; }
+  let dev; try { dev = await navigator.bluetooth.requestDevice(options); }
+  catch (e) { if (e.name !== "NotFoundError") say("Bluetooth-Fehler: " + e.message); return; }
+  if (x.dev && x.dev !== dev) { const old = x.dev; x.dev = null; try { old.gatt.disconnect(); } catch {} }
+  const known = x.dev === dev; x.dev = dev;
+  if (x === T) { info.length = 0; info.push("Gerät: " + dev.name); if (!known) last.dist = last.kcal = last.extra = null; }
+  if (!known) dev.addEventListener("gattserverdisconnected", () => retry(x, setup, dev));
+  try { await open(x, setup); }
+  catch (e) { x.dev = null; mark(x, false, "Verbinden"); say(e.message); try { dev.gatt.disconnect(); } catch {} }
+}
+async function retry(x, setup, dev){
+  if (x.dev !== dev || x.busy) return; x.busy = true;
+  for (let i = 0; i < 8 && x.dev === dev; i++) {
+    mark(x, false, "Getrennt, neuer Versuch …");
+    await new Promise(r => setTimeout(r, 2000 + i*1000));
+    try { await open(x, setup); x.busy = false; return; } catch {}
+  }
+  x.busy = false; if (x.dev === dev) mark(x, false, "Getrennt. Neu verbinden");
+}
+$("btnT").onclick = () => pick(T, setupT, {filters:[{services:[0x1826]},{services:[0x1814]},{namePrefix:"Mobvoi"}], optionalServices:[0x1826,0x1814]});
+$("btnH").onclick = () => pick(H, setupH, {filters:[{services:[0x180D]},{namePrefix:"SIGMA"},{namePrefix:"Sigma"}], optionalServices:[0x180D]});
+$("btnCopy").onclick = async () => {
+  const t = info.concat(samples).join("\n") || "Noch keine Daten.";
+  try { await navigator.clipboard.writeText(t); $("btnCopy").textContent = "Kopiert"; }
+  catch { $("log").textContent = t; getSelection().selectAllChildren($("log")); $("btnCopy").textContent = "Markiert, bitte kopieren"; }
+  setTimeout(() => $("btnCopy").textContent = "Diagnose kopieren", 2500);
+};
+async function keepAwake(){
+  try { await navigator.wakeLock.request("screen"); } catch {}
+  try { navigator.bluetooth.setScreenDimEnabled(true); } catch {}
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && s) keepAwake(); });
+addEventListener("beforeunload", e => { if (s && s.sec > 30) e.preventDefault(); });
+if (!navigator.bluetooth) say("Dieser Browser kann kein Bluetooth. Nimm am PC Chrome oder Edge, auf dem iPhone die App Bluefy.");
+renderHist(); render(); setInterval(tick, 1000);
+</script>
+</body>
+</html>
